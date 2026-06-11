@@ -57,6 +57,20 @@ async function route(req, res) {
     return sendJson(res, 200, await llmGateway.checkHealth(url.searchParams.get("provider")));
   }
 
+  if (req.method === "POST" && url.pathname === "/v1/llm/selections") {
+    const body = await readJsonBody(req);
+    return sendJson(res, 200, llmGateway.selectModel(body));
+  }
+
+  if (req.method === "GET" && url.pathname === "/v1/llm/selections") {
+    const sessionId = url.searchParams.get("session_id") || url.searchParams.get("sessionId");
+    return sendJson(res, 200, {
+      object: "model.selection",
+      session_id: sessionId,
+      model: sessionId ? llmGateway.getSelectedModel(sessionId) || null : null
+    });
+  }
+
   if (req.method === "POST" && url.pathname === "/v1/chat/completions") {
     const body = await readJsonBody(req);
     const result = await llmGateway.createChatCompletion(body);

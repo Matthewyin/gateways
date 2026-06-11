@@ -16,6 +16,7 @@ export class AnthropicAdapter {
     const { system, messages } = splitSystemMessages(request.messages || []);
     const response = await fetch(`${this.provider.baseUrl}/messages`, {
       method: "POST",
+      signal: request.signal,
       headers: {
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
@@ -46,6 +47,7 @@ export class AnthropicAdapter {
 
     const response = await fetch(`${this.provider.baseUrl}/messages`, {
       method: "POST",
+      signal: request.signal,
       headers: {
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",

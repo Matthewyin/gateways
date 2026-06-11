@@ -2,7 +2,7 @@ import { HttpError } from "./http.js";
 
 export class GatewayError extends HttpError {
   constructor(status, code, message, details) {
-    super(status, message);
+    super(status, `${code}: ${message}`);
     this.code = code;
     this.details = details;
   }

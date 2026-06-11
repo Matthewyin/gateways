@@ -1,4 +1,12 @@
 {
+  "fallback": {
+    "retryErrorCodes": [
+      "provider_rate_limited",
+      "provider_timeout",
+      "provider_unavailable"
+    ]
+  },
+  "defaultTimeoutMs": 30000,
   "aliases": {
     "ollama": ["ollama:default"],
     "minimax": ["minimax:MiniMax-M3"],

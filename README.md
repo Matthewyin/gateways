@@ -39,6 +39,8 @@ GET  /health
 GET  /v1/models
 GET  /v1/llm/models?provider=deepseek
 GET  /v1/llm/health?provider=deepseek
+GET  /v1/llm/selections?session_id=...
+POST /v1/llm/selections
 POST /v1/chat/completions
 POST /anthropic/v1/messages
 POST /v1/agent/runs
@@ -98,11 +100,26 @@ apiKey=$AGENT_GATEWAY_API_KEY
 
 - `stream: true` 的 SSE 流式透传
 - `tools` / `tool_choice` 的工具调用透传
+- `timeout_ms` 请求级超时
+- `gateway.usage` 的 token 用量归一化
+- `gateway.selected` 的实际 provider/model 记录
 - provider 错误分类，包括认证失败、模型不存在、限流/余额不足和服务不可用
+
+会话模型选择：
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer $AGENT_GATEWAY_API_KEY" \
+  -H "content-type: application/json" \
+  "http://127.0.0.1:8787/v1/llm/selections" \
+  -d '{"session_id":"demo","model":"deepseek:deepseek-v4-pro"}'
+```
+
+之后同一个 `session_id` 的请求可以不传 `model`，LLM Gateway 会使用已记录的模型。
 
 ## 下一步开发顺序
 
-1. 完善 `LLM Gateway`：增加各 provider 的真实适配、streaming、tool_calls 兼容层。
+1. 完善 `Agent Gateway`：接入模型选择记录，维护会话状态和 tool loop。
 2. 完善 `MCP Server Gateway`：接入 MCP client，支持 `list_tools` 和 `call_tool`。
 3. 完善 `Skills Gateway`：从本地目录或远程注册表加载技能。
-4. 完善 `Agent Gateway`：加入多轮 tool loop、审批、trace 和超时策略。
+4. 生产化 `LLM Gateway`：增加日志、trace、限流、多 key 池和配置热加载。

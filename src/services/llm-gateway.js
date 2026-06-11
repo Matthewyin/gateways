@@ -1,11 +1,19 @@
 import { AnthropicAdapter } from "../vendors/anthropic-adapter.js";
 import { OpenAiCompatibleAdapter } from "../vendors/openai-compatible-adapter.js";
+import { GatewayError } from "../shared/errors.js";
 import { HttpError } from "../shared/http.js";
 
 export class LlmGateway {
   constructor(config) {
     this.aliases = config.aliases || {};
     this.providers = config.providers || {};
+    this.selections = new Map();
+    this.defaultTimeoutMs = config.defaultTimeoutMs || 30000;
+    this.retryErrorCodes = new Set(config.fallback?.retryErrorCodes || [
+      "provider_rate_limited",
+      "provider_timeout",
+      "provider_unavailable"
+    ]);
   }
 
   listModels() {
@@ -19,6 +27,37 @@ export class LlmGateway {
       })),
       aliases: this.aliases
     };
+  }
+
+  selectModel(request) {
+    const sessionId = request.sessionId || request.session_id;
+    if (!sessionId) {
+      throw new HttpError(400, "sessionId 不能为空");
+    }
+    if (!request.model) {
+      throw new HttpError(400, "model 不能为空");
+    }
+
+    const [candidate] = this.resolveCandidates(request.model);
+    const { providerName, model } = this.parseCandidate(candidate);
+    if (!this.providers[providerName]) {
+      throw new HttpError(400, `未知 provider: ${providerName}`);
+    }
+
+    const selected = `${providerName}:${model}`;
+    this.selections.set(sessionId, selected);
+
+    return {
+      object: "model.selection",
+      session_id: sessionId,
+      model: selected,
+      provider: providerName,
+      provider_model: model
+    };
+  }
+
+  getSelectedModel(sessionId) {
+    return this.selections.get(sessionId);
   }
 
   async listProviderModels(providerName) {
@@ -70,10 +109,12 @@ export class LlmGateway {
   }
 
   async createChatCompletion(request) {
-    const candidates = this.resolveCandidates(request.model);
+    const requestModel = request.model || this.getSelectedModel(request.session_id || request.sessionId);
+    const candidates = this.resolveCandidates(requestModel);
     const errors = [];
 
-    for (const candidate of candidates) {
+    for (let index = 0; index < candidates.length; index++) {
+      const candidate = candidates[index];
       try {
         const { providerName, model } = this.parseCandidate(candidate);
         const provider = this.providers[providerName];
@@ -82,20 +123,34 @@ export class LlmGateway {
         }
 
         const adapter = this.createAdapter(providerName, provider);
-        return await adapter.createChatCompletion({ ...request, model });
+        const response = await this.runWithTimeout(
+          (signal) => adapter.createChatCompletion({ ...request, model, signal }),
+          request.timeout_ms || provider.timeoutMs || this.defaultTimeoutMs
+        );
+
+        if (request.stream === true) {
+          return response;
+        }
+
+        return this.attachGatewayMetadata(response, providerName, model);
       } catch (error) {
         errors.push(error instanceof Error ? error.message : String(error));
+        if (!this.shouldTryNextCandidate(error) || index === candidates.length - 1) {
+          throw error;
+        }
       }
     }
 
-    throw new HttpError(502, `所有模型候选都失败: ${errors.join(" | ")}`);
+    throw new GatewayError(502, "provider_fallback_exhausted", `所有模型候选都失败: ${errors.join(" | ")}`);
   }
 
   async createAnthropicMessage(request) {
-    const candidates = this.resolveCandidates(request.model);
+    const requestModel = request.model || this.getSelectedModel(request.session_id || request.sessionId);
+    const candidates = this.resolveCandidates(requestModel);
     const errors = [];
 
-    for (const candidate of candidates) {
+    for (let index = 0; index < candidates.length; index++) {
+      const candidate = candidates[index];
       try {
         const { providerName, model } = this.parseCandidate(candidate);
         const provider = this.providers[providerName];
@@ -104,13 +159,19 @@ export class LlmGateway {
         }
 
         const adapter = this.createAnthropicCompatibleAdapter(providerName, provider);
-        return await adapter.createMessage({ ...request, model });
+        return await this.runWithTimeout(
+          (signal) => adapter.createMessage({ ...request, model, signal }),
+          request.timeout_ms || provider.timeoutMs || this.defaultTimeoutMs
+        );
       } catch (error) {
         errors.push(error instanceof Error ? error.message : String(error));
+        if (!this.shouldTryNextCandidate(error) || index === candidates.length - 1) {
+          throw error;
+        }
       }
     }
 
-    throw new HttpError(502, `所有 Claude 兼容模型候选都失败: ${errors.join(" | ")}`);
+    throw new GatewayError(502, "provider_fallback_exhausted", `所有 Claude 兼容模型候选都失败: ${errors.join(" | ")}`);
   }
 
   resolveCandidates(model) {
@@ -121,6 +182,42 @@ export class LlmGateway {
       return this.aliases[model];
     }
     return [model];
+  }
+
+  shouldTryNextCandidate(error) {
+    return error instanceof GatewayError && this.retryErrorCodes.has(error.code);
+  }
+
+  async runWithTimeout(operation, timeoutMs) {
+    const controller = new AbortController();
+    let timeout;
+
+    try {
+      return await Promise.race([
+        operation(controller.signal),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => {
+            controller.abort();
+            reject(new GatewayError(504, "provider_timeout", `provider 请求超时: ${timeoutMs}ms`));
+          }, timeoutMs);
+        })
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  attachGatewayMetadata(response, providerName, model) {
+    return {
+      ...response,
+      gateway: {
+        selected: {
+          provider: providerName,
+          model
+        },
+        usage: normalizeUsage(response?.usage)
+      }
+    };
   }
 
   parseCandidate(candidate) {
@@ -155,4 +252,16 @@ export class LlmGateway {
       baseUrl: provider.anthropicBaseUrl
     });
   }
+}
+
+function normalizeUsage(usage = {}) {
+  const inputTokens = usage.prompt_tokens ?? usage.input_tokens ?? 0;
+  const outputTokens = usage.completion_tokens ?? usage.output_tokens ?? 0;
+  const totalTokens = usage.total_tokens ?? inputTokens + outputTokens;
+
+  return {
+    input_tokens: inputTokens,
+    output_tokens: outputTokens,
+    total_tokens: totalTokens
+  };
 }

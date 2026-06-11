@@ -36,6 +36,7 @@ export class OpenAiCompatibleAdapter {
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers,
+      signal: request.signal,
       body: JSON.stringify({
         model,
         messages: request.messages,
