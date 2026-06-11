@@ -1,0 +1,68 @@
+{
+  "aliases": {
+    "ollama": ["ollama:default"],
+    "minimax": ["minimax:MiniMax-M3"],
+    "deepseek": ["deepseek:deepseek-v4-flash"],
+    "zhipu": ["zhipu:glm-4.5-air"],
+    "glm": ["zhipu:glm-4.5-air"],
+    "smart": ["openai:gpt-4.1", "anthropic:claude-3-5-sonnet-latest"],
+    "fast": ["openai:gpt-4.1-mini", "xai:grok-3-mini"],
+    "cheap": ["deepseek:deepseek-v4-flash", "zhipu:glm-4.5-air", "minimax:MiniMax-M3"]
+  },
+  "providers": {
+    "ollama": {
+      "kind": "openai-compatible",
+      "baseUrlEnv": "OLLAMA_BASE_URL",
+      "defaultBaseUrl": "http://127.0.0.1:11434/v1",
+      "defaultModelEnv": "OLLAMA_DEFAULT_MODEL",
+      "supportsTools": false,
+      "supportsNativeMcp": false
+    },
+    "openai": {
+      "kind": "openai-compatible",
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "supportsTools": true,
+      "supportsNativeMcp": true
+    },
+    "xai": {
+      "kind": "openai-compatible",
+      "baseUrl": "https://api.x.ai/v1",
+      "apiKeyEnv": "XAI_API_KEY",
+      "supportsTools": true,
+      "supportsNativeMcp": false
+    },
+    "deepseek": {
+      "kind": "openai-compatible",
+      "baseUrl": "https://api.deepseek.com",
+      "anthropicBaseUrl": "https://api.deepseek.com/anthropic",
+      "apiKeyEnv": "DEEPSEEK_API_KEY",
+      "supportsTools": true,
+      "supportsNativeMcp": false
+    },
+    "zhipu": {
+      "kind": "openai-compatible",
+      "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
+      "anthropicBaseUrl": "https://open.bigmodel.cn/api/anthropic",
+      "apiKeyEnv": "ZHIPU_API_KEY",
+      "supportsTools": true,
+      "supportsNativeMcp": false
+    },
+    "minimax": {
+      "kind": "openai-compatible",
+      "baseUrl": "https://api.minimaxi.com/v1",
+      "anthropicBaseUrl": "https://api.minimaxi.com/anthropic",
+      "apiKeyEnv": "MINIMAX_API_KEY",
+      "supportsTools": true,
+      "supportsNativeMcp": false
+    },
+    "anthropic": {
+      "kind": "anthropic",
+      "baseUrl": "https://api.anthropic.com/v1",
+      "anthropicBaseUrl": "https://api.anthropic.com/v1",
+      "apiKeyEnv": "ANTHROPIC_API_KEY",
+      "supportsTools": true,
+      "supportsNativeMcp": false
+    }
+  }
+}
