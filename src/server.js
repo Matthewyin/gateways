@@ -1,8 +1,5 @@
 import { createServer } from "node:http";
-import { AgentGateway } from "./services/agent-gateway.js";
 import { LlmGateway } from "./services/llm-gateway.js";
-import { McpGateway } from "./services/mcp-gateway.js";
-import { SkillsGateway } from "./services/skills-gateway.js";
 import { loadJsonConfig } from "./shared/config.js";
 import { loadEnvFile } from "./shared/env.js";
 import { GatewayError } from "./shared/errors.js";
@@ -11,16 +8,11 @@ import { HttpError, readJsonBody, sendJson } from "./shared/http.js";
 await loadEnvFile(".env");
 
 const providerConfig = await loadJsonConfig("config/providers.json");
-const mcpConfig = await loadJsonConfig("config/mcp-servers.json");
-const skillsConfig = await loadJsonConfig("config/skills.json");
 
 const llmGateway = new LlmGateway(providerConfig);
-const mcpGateway = new McpGateway(mcpConfig);
-const skillsGateway = new SkillsGateway(skillsConfig);
-const agentGateway = new AgentGateway({ llmGateway, mcpGateway, skillsGateway });
 
 const host = process.env.HOST || "127.0.0.1";
-const port = Number(process.env.PORT || 8787);
+const port = Number(process.env.LLM_GATEWAY_PORT || process.env.PORT || 31001);
 
 const server = createServer(async (req, res) => {
   try {
@@ -86,29 +78,6 @@ async function route(req, res) {
     return sendJson(res, 200, await llmGateway.createAnthropicMessage(body));
   }
 
-  if (req.method === "POST" && url.pathname === "/v1/agent/runs") {
-    const body = await readJsonBody(req);
-    return sendJson(res, 200, await agentGateway.run(body));
-  }
-
-  if (req.method === "GET" && url.pathname === "/v1/mcp/tools") {
-    return sendJson(res, 200, await mcpGateway.listTools());
-  }
-
-  if (req.method === "POST" && url.pathname === "/v1/mcp/call") {
-    const body = await readJsonBody(req);
-    return sendJson(res, 200, await mcpGateway.callTool(body));
-  }
-
-  if (req.method === "GET" && url.pathname === "/v1/skills") {
-    return sendJson(res, 200, await skillsGateway.listSkills());
-  }
-
-  if (req.method === "POST" && url.pathname === "/v1/skills/resolve") {
-    const body = await readJsonBody(req);
-    return sendJson(res, 200, await skillsGateway.resolve(body));
-  }
-
   throw new HttpError(404, "接口不存在");
 }
 
@@ -128,7 +97,7 @@ function requireApiKey(req) {
 }
 
 server.listen(port, host, () => {
-  console.log(`Agent Gateway listening on http://${host}:${port}`);
+  console.log(`LLM Gateway listening on http://${host}:${port}`);
 });
 
 function sendStream(res, stream) {

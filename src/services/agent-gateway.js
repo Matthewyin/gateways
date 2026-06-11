@@ -1,10 +1,8 @@
 import { HttpError } from "../shared/http.js";
 
 export class AgentGateway {
-  constructor({ llmGateway, mcpGateway, skillsGateway }) {
-    this.llmGateway = llmGateway;
-    this.mcpGateway = mcpGateway;
-    this.skillsGateway = skillsGateway;
+  constructor({ runtimes }) {
+    this.runtimes = runtimes || {};
   }
 
   async run(request) {
@@ -13,35 +11,26 @@ export class AgentGateway {
       throw new HttpError(400, "messages 必须是数组");
     }
 
-    const requestedTools = await this.mcpGateway.listTools();
-    const resolvedSkills = await this.skillsGateway.resolve({
-      input: request.input,
-      messages,
-      skillNames: request.skillNames || []
-    });
+    const runtimeName = request.runtime || "openai";
+    const runtime = this.runtimes[runtimeName];
+    if (!runtime) {
+      throw new HttpError(400, `未知 runtime: ${runtimeName}`);
+    }
 
-    const systemMessages = resolvedSkills.instructions.length > 0
-      ? [{ role: "system", content: resolvedSkills.instructions.join("\n\n") }]
-      : [];
-
-    const llmResponse = await this.llmGateway.createChatCompletion({
-      model: request.model || "smart",
-      messages: [...systemMessages, ...messages],
-      tools: requestedTools.tools,
-      tool_choice: request.tool_choice || "auto",
-      stream: false
+    const result = await runtime.run({
+      ...request,
+      messages
     });
 
     return {
       id: `agent_run_${crypto.randomUUID()}`,
       object: "agent.run",
       status: "completed",
-      output: llmResponse,
-      used: {
-        model: request.model || "smart",
-        skills: resolvedSkills.skills.map((skill) => skill.name),
-        tools: requestedTools.tools.map((tool) => tool.function?.name || tool.name).filter(Boolean)
-      }
+      runtime: runtimeName,
+      output: result.output,
+      usage: result.usage,
+      selected: result.selected,
+      raw: result.raw
     };
   }
 }

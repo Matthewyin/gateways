@@ -1,38 +1,50 @@
-# Agent Gateway MVP
+# Gateway Agent MVP
 
-这是一个最小可运行的 Agent Gateway 骨架。
+这是一个最小可运行的 Gateway + Agent 骨架。
 
 整体边界：
 
 ```text
 Client
   -> Agent Gateway
-      -> LLM Gateway
-      -> MCP Server Gateway
-      -> Skills Gateway
+      -> LLM Gateway SDK
+          -> LLM Gateway
+      -> MCP Server Gateway（预留）
+      -> Skills Gateway（预留）
 ```
 
-当前 MVP 的重点不是做完整 Agent，而是先把四层边界定住：
+当前 MVP 的重点是先跑通 Agent + LLM：
 
-- `Agent Gateway`：编排请求，统一调用 LLM、MCP、Skills。
+- `Agent Gateway`：接收 Agent 请求，选择 runtime，通过 SDK 调用 LLM Gateway。
 - `LLM Gateway`：统一模型调用、路由、失败切换和 OpenAI-compatible 返回。
-- `MCP Server Gateway`：维护 MCP 工具注册表，后续接真实 MCP server。
-- `Skills Gateway`：维护 skill 注册表，后续加载真实技能工作流。
+- `MCP Server Gateway`：后续接入。
+- `Skills Gateway`：后续接入。
 
 ## 启动
 
 ```bash
 cp .env.example .env
-node src/server.js
+npm run start:llm
+npm run start:agent
 ```
 
 默认监听：
 
 ```text
-http://127.0.0.1:8787
+Agent Gateway: http://127.0.0.1:31000
+LLM Gateway:   http://127.0.0.1:31001
 ```
 
 ## 主要接口
+
+Agent Gateway:
+
+```text
+GET  /health
+POST /v1/agent/runs
+```
+
+LLM Gateway:
 
 ```text
 GET  /health
@@ -43,11 +55,6 @@ GET  /v1/llm/selections?session_id=...
 POST /v1/llm/selections
 POST /v1/chat/completions
 POST /anthropic/v1/messages
-POST /v1/agent/runs
-GET  /v1/mcp/tools
-POST /v1/mcp/call
-GET  /v1/skills
-POST /v1/skills/resolve
 ```
 
 ## 配置
@@ -66,11 +73,29 @@ MINIMAX_API_KEY=...
 AGENT_GATEWAY_API_KEY=...
 ```
 
+端口配置：
+
+```text
+AGENT_GATEWAY_PORT=31000
+LLM_GATEWAY_PORT=31001
+LLM_GATEWAY_BASE_URL=http://127.0.0.1:31001
+```
+
+调用 Agent Gateway：
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer $AGENT_GATEWAY_API_KEY" \
+  -H "content-type: application/json" \
+  "http://127.0.0.1:31000/v1/agent/runs" \
+  -d '{"session_id":"demo","runtime":"openai","model":"deepseek:deepseek-v4-flash","messages":[{"role":"user","content":"只回复两个字：成功"}]}'
+```
+
 动态读取某个 provider 的可用模型：
 
 ```bash
 curl -H "Authorization: Bearer $AGENT_GATEWAY_API_KEY" \
-  "http://127.0.0.1:8787/v1/llm/models?provider=deepseek"
+  "http://127.0.0.1:31001/v1/llm/models?provider=deepseek"
 ```
 
 本地 Ollama 默认使用 OpenAI-compatible 地址：
@@ -84,13 +109,13 @@ OLLAMA_DEFAULT_MODEL=你本地的模型名
 
 ```bash
 curl -H "Authorization: Bearer $AGENT_GATEWAY_API_KEY" \
-  "http://127.0.0.1:8787/v1/llm/models?provider=ollama"
+  "http://127.0.0.1:31001/v1/llm/models?provider=ollama"
 ```
 
 Claude/Anthropic 兼容客户端使用：
 
 ```text
-baseURL=http://127.0.0.1:8787/anthropic/v1
+baseURL=http://127.0.0.1:31001/anthropic/v1
 apiKey=$AGENT_GATEWAY_API_KEY
 ```
 
@@ -111,7 +136,7 @@ apiKey=$AGENT_GATEWAY_API_KEY
 curl -X POST \
   -H "Authorization: Bearer $AGENT_GATEWAY_API_KEY" \
   -H "content-type: application/json" \
-  "http://127.0.0.1:8787/v1/llm/selections" \
+  "http://127.0.0.1:31001/v1/llm/selections" \
   -d '{"session_id":"demo","model":"deepseek:deepseek-v4-pro"}'
 ```
 
@@ -119,7 +144,7 @@ curl -X POST \
 
 ## 下一步开发顺序
 
-1. 完善 `Agent Gateway`：接入模型选择记录，维护会话状态和 tool loop。
-2. 完善 `MCP Server Gateway`：接入 MCP client，支持 `list_tools` 和 `call_tool`。
-3. 完善 `Skills Gateway`：从本地目录或远程注册表加载技能。
-4. 生产化 `LLM Gateway`：增加日志、trace、限流、多 key 池和配置热加载。
+1. 接入 OpenAI Agents SDK，替换当前轻量 `OpenAiRuntime`。
+2. 补 Claude Code runtime，服务 coding-agent 场景。
+3. 完善 `MCP Server Gateway`：接入 MCP client，支持 `list_tools` 和 `call_tool`。
+4. 完善 `Skills Gateway`：从本地目录或远程注册表加载技能。

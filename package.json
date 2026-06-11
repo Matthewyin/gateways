@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
+    "start:llm": "node src/server.js",
+    "start:agent": "node src/agent-server.js",
     "test": "node --test"
   },
   "engines": {
